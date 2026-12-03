@@ -1,0 +1,14 @@
+# ambiente Python
+.venv/
+__pycache__/
+*.pyc
+
+# macOS
+.DS_Store
+
+# zip duplicado (o conteúdo já está extraído em flight_record/Flight Record/)
+flight_record/*.zip
+
+# segredos (chave da DJI Open API nunca vai para o repositório)
+.env
+*.key
