@@ -7,7 +7,7 @@ DJI Matrice 350 RTK. Ensaio de 19/11/2026, 11:35–11:54 (UTC−3).
 
 | Pasta | Conteúdo |
 | --- | --- |
-| `documentos/` | Gráficos originais do DTS (heatmap e perfis) |
+| `documentos/` | Gráficos originais do DTS (heatmap e perfis) e dados horários da estação INMET A711 (São Carlos) |
 | `flight_record/` | Logs de voo DJI originais (`.txt` criptografados, v14) e `.DAT` da aeronave |
 | `dados_drone/` | Telemetria descriptografada em CSV (10 Hz) |
 | `analise/` | Script que gera os gráficos de correlação drone × DTS |

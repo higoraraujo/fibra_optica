@@ -44,7 +44,7 @@ def carregar_drone() -> pd.DataFrame:
     df = df[df["CUSTOM.dateTime"].str.startswith("2026")].copy()
     df["t"] = (pd.to_datetime(df["CUSTOM.dateTime"], format="ISO8601").dt.tz_convert("America/Sao_Paulo")
                .dt.tz_localize(None))
-    return df.set_index("t")[["OSD.height", "OSD.pitch", "OSD.roll", "OSD.zSpeed",
+    return df.set_index("t")[["OSD.height", "OSD.pitch", "OSD.roll", "OSD.yaw", "OSD.zSpeed", "BATTERY.current",
                               "OSD.latitude", "OSD.longitude", "BATTERY.temperature"]]
 
 
@@ -229,6 +229,188 @@ def fig_vento_temp(df, dts, f):
     return r
 
 
+# ------------------------------------------------------------------ vento (5–7)
+def vetor_inclinacao(s: pd.DataFrame):
+    """Inclinação total (°) e azimute de onde vem o vento (° a partir do norte).
+
+    pitch < 0 = nariz para baixo (inclina para a frente); roll > 0 = inclina para a direita.
+    O drone inclina PARA o vento, então o azimute da inclinação = direção de onde ele vem.
+    """
+    tp, tr = np.tan(np.radians(s["OSD.pitch"])), np.tan(np.radians(s["OSD.roll"]))
+    tilt = np.degrees(np.arctan(np.hypot(tp, tr)))
+    az = (s["OSD.yaw"] + np.degrees(np.arctan2(tr, -tp))) % 360
+    return tilt, az
+
+
+def patamares_subida(df, f):
+    d = df.loc[f["decolagem"]:f["topo"]].resample("1s").mean()
+    plat = (d["OSD.zSpeed"].abs() < 0.15) & (d["OSD.height"] > 5)
+    grupo = (plat != plat.shift()).cumsum()
+    linhas = []
+    for _, s in d[plat].groupby(grupo[plat]):
+        if len(s) < 6:
+            continue
+        tilt, az = vetor_inclinacao(s)
+        p, r, y = s["OSD.pitch"].mean(), s["OSD.roll"].mean(), s["OSD.yaw"].mean()
+        tm, am = vetor_inclinacao(pd.DataFrame({"OSD.pitch": [p], "OSD.roll": [r], "OSD.yaw": [y]}))
+        linhas.append({"inicio": s.index[0], "altura": s["OSD.height"].mean(), "n": len(s),
+                       "tilt": float(tm.iloc[0]), "tilt_std": float(tilt.std()),
+                       "az": float(am.iloc[0]), "corrente": s["BATTERY.current"].mean()})
+    return pd.DataFrame(linhas)
+
+
+def rumo(az):
+    nomes = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
+    return nomes[int(((az + 22.5) % 360) // 45)]
+
+
+def fig_perfil_vento(df, f):
+    p = patamares_subida(df, f)
+    p.to_csv(OUT / "patamares_subida_vento.csv", index=False, float_format="%.3f")
+    topo = p.iloc[-1]
+    # tan(θ) ∝ v²  →  v/v_topo = sqrt(tan θ / tan θ_topo)
+    rel = np.sqrt(np.tan(np.radians(p["tilt"])) / np.tan(np.radians(topo["tilt"])))
+    lo = np.sqrt(np.tan(np.radians((p["tilt"] - p["tilt_std"]).clip(lower=0.05))) / np.tan(np.radians(topo["tilt"])))
+    hi = np.sqrt(np.tan(np.radians(p["tilt"] + p["tilt_std"])) / np.tan(np.radians(topo["tilt"])))
+    alfa = np.polyfit(np.log(p["altura"] / topo["altura"]), np.log(rel), 1)[0]
+
+    fig, ax = plt.subplots(figsize=(7.5, 7))
+    z = np.linspace(2, topo["altura"], 200)
+    for a, ls in [(0.10, "--"), (0.25, ":")]:
+        ax.plot(100 * (z / topo["altura"]) ** a, z, color=TEXTO2, lw=1.2, ls=ls,
+                label=f"lei de potência, α = {a:.2f}".replace(".", ","))
+    ax.errorbar(100 * rel, p["altura"], xerr=[100 * (rel - lo), 100 * (hi - rel)], fmt="o",
+                color=AZUL, ms=8, mec="white", mew=1.5, elinewidth=1.2, capsize=0,
+                label=f"drone (patamares da subida) — ajuste α ≈ {alfa:.2f}".replace(".", ","))
+    for _, row in p.iterrows():
+        txt = f"{row['tilt']:.1f}°".replace(".", ",")
+        if row["tilt"] >= 2:
+            txt += f" de {rumo(row['az'])}"
+        ax.annotate(txt, (100 * np.sqrt(np.tan(np.radians(row['tilt'])) / np.tan(np.radians(topo['tilt']))), row["altura"]),
+                    xytext=(10, -3), textcoords="offset points", fontsize=8.5, color=TEXTO)
+    ax.set_xlim(0, 125)
+    ax.set_ylim(0, 115)
+    ax.set_xlabel("Vento relativo ao topo (%)   [√(tan θ / tan θ_topo)]")
+    ax.set_ylabel("Altura do drone (m)")
+    ax.set_title("Perfil vertical do vento estimado pela inclinação do drone", loc="left", fontsize=11)
+    ax.legend(frameon=False, loc="upper left", fontsize=8.5)
+    fig.text(0.01, 0.005, f"Subida de {p['inicio'].iloc[0]:%H:%M:%S} a {topo['inicio']:%H:%M:%S}. Barras: ±1 desvio-padrão "
+             "dentro de cada patamar. Rótulo: inclinação média e direção de onde vem o vento.\n"
+             "Atenção: a cada degrau o drone carrega mais fibra, cujo arrasto também aumenta a inclinação — "
+             "o perfil real tende a ser menos acentuado.", fontsize=7.5, color=TEXTO2)
+    fig.tight_layout(rect=(0, 0.06, 1, 1))
+    fig.savefig(OUT / "5_perfil_vertical_vento.png")
+    plt.close(fig)
+    return alfa, p
+
+
+def carregar_inmet():
+    """Dados horários do INMET exportados do portal (sep ';', decimal ',', horas em UTC)."""
+    arq = ROOT / "documentos/inmet_A711_sao_carlos_2026-11-19.csv"
+    if not arq.exists():
+        return None
+    d = pd.read_csv(arq, sep=";", decimal=",", encoding="utf-8-sig", dtype={"Hora (UTC)": str})
+    d = d.rename(columns={"Hora (UTC)": "hora", "Vel. Vento (m/s)": "vel", "Dir. Vento (m/s)": "dir",
+                          "Raj. Vento (m/s)": "raj", "Temp. Ins. (C)": "temp", "Radiacao (KJ/m²)": "rad",
+                          "Chuva (mm)": "chuva"})
+    return d.set_index("hora")
+
+
+def fig_rosa_vento(df, f):
+    d = df.loc[f["decolagem"]:f["inicio_descida"]].resample("5s").mean()
+    d = d[d["OSD.height"] > 30]
+    tilt, az = vetor_inclinacao(d)
+    minutos = (d.index - d.index[0]).total_seconds() / 60
+    fig = plt.figure(figsize=(7.5, 7.5))
+    ax = fig.add_subplot(projection="polar")
+    ax.set_theta_zero_location("N")
+    ax.set_theta_direction(-1)
+    cmap = plt.get_cmap("Blues")
+    sc = ax.scatter(np.radians(az), tilt, c=minutos, cmap=cmap, vmin=-4, vmax=minutos.max(),
+                    s=34, edgecolors="white", linewidths=0.6, zorder=3)
+    # médias das duas metades do pairando
+    for a, b, cor, rot in [(f["topo"], pd.Timestamp(f"{DIA} 11:45:30"), AZUL, "11:41–11:45"),
+                           (pd.Timestamp(f"{DIA} 11:46"), f["inicio_descida"], LARANJA, "11:46–11:50")]:
+        s = df.loc[a:b]
+        tm, am = vetor_inclinacao(pd.DataFrame({"OSD.pitch": [s["OSD.pitch"].mean()],
+                                                "OSD.roll": [s["OSD.roll"].mean()],
+                                                "OSD.yaw": [s["OSD.yaw"].mean()]}))
+        ax.annotate("", xy=(np.radians(am.iloc[0]), tm.iloc[0]), xytext=(0, 0),
+                    arrowprops=dict(arrowstyle="-|>", color=cor, lw=2.5, mutation_scale=16), zorder=4)
+        ax.plot([], [], color=cor, lw=2.5,
+                label=f"média {rot}: {tm.iloc[0]:.1f}° de {am.iloc[0]:.0f}° ({rumo(am.iloc[0])})".replace(".", ","))
+    # referência externa: INMET (vento a 10 m, registros horários em UTC)
+    inmet = carregar_inmet()
+    if inmet is not None:
+        for hora, ls in [("1400", (0, (4, 3))), ("1500", (0, (1, 2)))]:
+            row = inmet.loc[hora]
+            th = np.radians(row["dir"])
+            ax.plot([th, th], [0, 6.9], color=TEXTO, lw=1.4, ls=ls, zorder=2)
+            ax.plot([], [], color=TEXTO, lw=1.4, ls=ls,
+                    label=(f"INMET {hora[:2]}:00 UTC ({int(hora[:2]) - 3}h local): {row['dir']:.0f}°, "
+                           f"{row['vel']:.1f} m/s a 10 m").replace(".", ","))
+    ax.set_rlim(0, 7)
+    ax.set_rlabel_position(135)
+    ax.set_yticks([2, 4, 6])
+    ax.set_yticklabels(["2°", "4°", "6°"], color=TEXTO2, fontsize=8)
+    ax.set_xticks(np.radians(np.arange(0, 360, 45)))
+    ax.set_xticklabels(["N", "NE", "E", "SE", "S", "SW", "W", "NW"])
+    cb = fig.colorbar(sc, ax=ax, shrink=0.6, pad=0.1)
+    ticks = np.arange(0, minutos.max() + 0.1, 2)
+    cb.set_ticks(ticks)
+    cb.set_ticklabels([f"{d.index[0] + pd.Timedelta(minutes=float(m)):%H:%M}" for m in ticks])
+    cb.set_label("Horário")
+    ax.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.06), fontsize=9)
+    fig.suptitle("De onde vinha o vento: direção e inclinação do drone", x=0.02, ha="left", fontsize=12)
+    fig.text(0.02, 0.905, "Cada ponto = média de 5 s com o drone acima de 30 m.\nÂngulo = direção de onde vem o vento; "
+             "raio = inclinação (maior = mais vento). Setas = médias de cada período.", fontsize=8.5, color=TEXTO2)
+    fig.tight_layout(rect=(0, 0.08, 1, 0.89))
+    fig.savefig(OUT / "6_rosa_do_vento.png")
+    plt.close(fig)
+
+
+def fig_rajadas(df, dts, f):
+    s = df.resample("1s").mean()
+    tilt, _ = vetor_inclinacao(s)
+    raj = tilt.rolling(30, center=True).std()
+    L0 = FIBRA_TOTAL - f["altura_topo"]
+    cols = [c for c in dts.columns if L0 + 10 <= c <= FIBRA_TOTAL - 5]
+    tf = dts[cols].mean(1)
+    # flutuação: tira a tendência (média móvel de 2 min) e mede o desvio-padrão em 30 s
+    passo = (tf.index[1] - tf.index[0]).total_seconds()
+    janela_tend = max(3, int(round(120 / passo)))
+    janela_std = max(3, int(round(30 / passo)))
+    flut = (tf - tf.rolling(janela_tend, center=True).mean()).rolling(janela_std, center=True).std()
+
+    fig, axs = plt.subplots(3, 1, figsize=(10, 8), sharex=True, gridspec_kw={"height_ratios": [1.2, 1, 1]})
+    for ax in axs:
+        sombrear(ax, f)
+    axs[0].plot(tilt.index, tilt, color="#c8c8c8", lw=1)
+    axs[0].plot(tilt.index, tilt.rolling(30, center=True).mean(), color=LARANJA)
+    axs[0].set_ylabel("Inclinação total (°)")
+    axs[0].set_title("Linha fina: 1 s · linha grossa: média de 30 s", loc="left", fontsize=9, color=TEXTO2)
+    axs[1].plot(raj.index, raj, color=AZUL)
+    axs[1].set_ylabel("Rajadas\n(desvio-padrão 30 s, °)")
+    axs[2].plot(flut.index, flut, color=AQUA)
+    axs[2].set_ylabel("Flutuação da temp.\nda fibra no ar (°C)")
+    axs[2].set_xlim(pd.Timestamp(f"{DIA} 11:35"), pd.Timestamp(f"{DIA} 11:54"))
+    axs[2].xaxis.set_major_formatter(mdates.DateFormatter("%H:%M"))
+    axs[2].xaxis.set_major_locator(mdates.MinuteLocator(interval=2))
+    axs[2].set_xlabel("Horário (São Paulo, UTC−3)")
+    a, b = f["topo"] + pd.Timedelta("30s"), f["inicio_descida"] - pd.Timedelta("15s")
+    j = pd.concat([raj.loc[a:b].resample("5s").mean().rename("R"),
+                   flut.loc[a:b].rename("F")], axis=1).interpolate().dropna()
+    r = j.corr().iloc[0, 1] if len(j) > 10 else np.nan
+    fig.suptitle("Rajadas de vento (drone) e flutuação da temperatura da fibra", x=0.01, ha="left", fontsize=12)
+    fig.text(0.01, 0.89, f"Com o drone pairando: correlação rajadas × flutuação r = {r:+.2f}.\n"
+             "Rajadas = desvio-padrão da inclinação em 30 s. Flutuação = desvio-padrão em 30 s após remover a tendência de 2 min\n"
+             "(temperaturas extraídas da imagem, suavizadas).", fontsize=8.5, color=TEXTO2)
+    fig.tight_layout(rect=(0, 0, 1, 0.885))
+    fig.savefig(OUT / "7_rajadas_x_flutuacao_temperatura.png")
+    plt.close(fig)
+    return r, raj.loc[a:b]
+
+
 if __name__ == "__main__":
     df = carregar_drone()
     f = fases(df)
@@ -241,4 +423,11 @@ if __name__ == "__main__":
     fig_perfis(dts, f)
     r = fig_vento_temp(df, dts, f)
     print("correlação pitch x T (pairando):", round(r, 2))
+    alfa, pat = fig_perfil_vento(df, f)
+    print(pat.round(2).to_string(index=False))
+    print("alfa ajustado:", round(alfa, 3))
+    fig_rosa_vento(df, f)
+    r7, raj = fig_rajadas(df, dts, f)
+    print("correlação rajadas x flutuação:", round(r7, 2), "| rajadas médias:", round(raj.mean(), 2),
+          "max:", round(raj.max(), 2), "em", raj.idxmax())
     print("ok ->", OUT)
