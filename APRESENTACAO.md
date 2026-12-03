@@ -7,6 +7,13 @@ Um drone DJI Matrice 350 RTK levantou a ponta de uma fibra óptica de 130 m. O D
 ideia é obter o **perfil vertical de temperatura do ar** e usar a telemetria do
 drone (altura, inclinação e direção) como indicador do vento.
 
+A montagem segue a de Higgins et al. (2018) [1], que suspenderam uma fibra DTS num
+drone para medir a transição matinal da camada limite. Antes disso, fibras DTS já
+tinham sido usadas na atmosfera em montagens fixas [2] e suspensas em balão cativo
+[3]. Já o uso da atitude do drone
+como anemômetro segue a literatura de estimativa de vento por multirrotores
+[5–10]. As referências numeradas estão no [fim do documento](#referências).
+
 | Evento | Horário | Detalhe |
 | --- | --- | --- |
 | Decolagem | 11:36:38 | |
@@ -50,7 +57,8 @@ gráfico vem do próprio DTS.
 
 ![Voo do drone](graficos/1_voo_drone.png)
 
-**O que mostra:** altura, pitch e roll do drone. As faixas coloridas marcam subida
+**O que mostra:** altura, pitch e roll do drone, tirados do log de voo DJI
+decodificado com o dji-log-parser [13]. As faixas coloridas marcam subida
 (azul), pairando (cinza) e descida (laranja).
 
 **Principais pontos:**
@@ -61,6 +69,12 @@ gráfico vem do próprio DTS.
   −2 a −3°. Isso indica que o drone precisou de menos força para segurar a posição,
   ou seja, que o vento enfraqueceu.
 - O roll ficou pequeno (±1,5°). Quase toda a inclinação está num único eixo.
+
+**Por que a inclinação indica o vento:** um multirrotor pairando precisa inclinar
+contra o vento para que a componente horizontal do empuxo equilibre o arrasto. Quanto
+mais vento, maior a inclinação. Esse princípio é usado para medir vento sem
+anemômetro, só com os sensores de atitude do drone [5–10]. A relação quantitativa
+está no gráfico 5.
 
 **Cuidado:** a inclinação mistura dois efeitos, o **vento** e a **tração da fibra**.
 Ainda não dá para separar os dois.
@@ -84,6 +98,10 @@ fibra sai do chão (130 m − altura do drone).
   É a mesma janela em que a inclinação do drone diminui.
 - Depois do pouso (11:52), toda a fibra aquece rápido no chão.
 
+**Cuidado:** a fibra no ar sob sol direto pode ficar mais quente que o ar, um erro
+que depende do vento e da radiação [4]. Isso afeta todas as temperaturas da fibra
+no ar deste ensaio.
+
 ---
 
 ## 3. Perfil vertical de temperatura T(z)
@@ -100,8 +118,8 @@ janelas com o drone no topo. A linha pontilhada é o ajuste linear acima de 5 m.
 
 **Principais pontos:**
 - Nas duas janelas, a temperatura **cai com a altura mais rápido que a adiabática
-  seca** (−0,98 °C/100 m). Esse perfil super-adiabático é o esperado perto do meio-dia,
-  com o solo aquecido e a camada convectiva instável.
+  seca** (−0,98 °C/100 m). Esse perfil super-adiabático é o esperado perto do meio-dia
+  na camada superficial, com o solo aquecido e a camada convectiva instável [11].
 - Com **menos vento**, o perfil fica **mais quente e mais inclinado**. A explicação
   provável é que o vento mistura menos o ar e o calor do solo se acumula embaixo.
 - Nos primeiros ~10 m a temperatura sobe forte em direção ao solo, chegando a
@@ -129,8 +147,9 @@ dentro do erro da extração pela imagem.
 
 **Cuidado:** as duas séries têm tendência lenta e são poucos minutos de dado, então r
 alto não prova causa. A radiação solar também estava subindo nesse horário. A
-hipótese física (vento mistura o ar e resfria a fibra) é plausível, mas precisa de
-mais ensaios para ser confirmada.
+hipótese física é plausível, mas precisa de mais ensaios para ser confirmada. Há dois
+caminhos possíveis: o vento mistura o ar e reduz o gradiente, ou o vento ventila a
+fibra e reduz o aquecimento dela pelo sol [4]. Os dois esfriam a fibra.
 
 ---
 
@@ -140,8 +159,23 @@ mais ensaios para ser confirmada.
 
 **O que mostra:** em cada patamar da subida, a inclinação média do drone, convertida
 em vento relativo ao topo por v ∝ √(tan θ). As curvas tracejada e pontilhada são leis
-de potência de referência (α = 0,10 e 0,25). Dados em
+de potência de referência, v ∝ z^α, com α = 0,10 e 0,25 [11, 12]. Dados em
 [`graficos/patamares_subida_vento.csv`](graficos/patamares_subida_vento.csv).
+
+**Como a inclinação vira vento:** este é o modelo quase-estático de "ponto de massa",
+usado por Neumann & Bartholmai (2015) [5] e Palomaki et al. (2017) [6]. Pairando, o
+empuxo T equilibra o peso na vertical e o arrasto na horizontal:
+
+- vertical: T cos θ = m g
+- horizontal: T sin θ = ½ ρ C_D A v²
+
+Dividindo uma equação pela outra, tan θ = ρ C_D A v² / (2 m g), ou seja, **v ∝ √(tan θ)**.
+Como só usamos a razão em relação ao topo, os coeficientes desconhecidos (C_D, A, m)
+se cancelam, **desde que não mudem entre os patamares**. Na literatura, esse método
+alcança erros de ~0,3–0,5 m/s na velocidade [6, 9]. Isso exige calibração contra um
+anemômetro, que ainda não fizemos. Modelos dinâmicos completos do drone melhoram a
+precisão e a resposta a rajadas [7, 8], e já foram usados para perfilar o vento em
+subida [8].
 
 **Principais pontos:**
 - A inclinação cresce de **0,7° a 11 m** para **5,2° a 106 m**.
@@ -150,10 +184,18 @@ de potência de referência (α = 0,10 e 0,25). Dados em
 - O ajuste dá **α ≈ 0,41**, acima do típico (0,10–0,25), ou seja, um vento que
   cresce com a altura mais do que o normal.
 
-**Cuidado:** a cada degrau o drone carrega mais fibra. Isso aumenta o arrasto
-horizontal e, portanto, a inclinação; a corrente da bateria também sobe, de 9,2 para
-14,4 A. Por isso **o α real deve ser menor** do que o ajustado. Para corrigir, é
-preciso modelar o arrasto da fibra ou repetir a subida sem fibra.
+**Cuidado:** a cada degrau o drone carrega mais fibra, e isso quebra a hipótese de
+coeficientes constantes de duas formas:
+
+- **Arrasto:** a fibra pendurada acrescenta arrasto horizontal, o que **aumenta** a
+  inclinação.
+- **Massa:** o peso suspenso aumenta o m efetivo, o que **reduz** a inclinação para o
+  mesmo vento. A corrente da bateria sobe de 9,2 para 14,4 A, o que confirma a carga
+  crescente.
+
+O efeito do arrasto deve dominar, e por isso **o α real provavelmente é menor** do que
+o ajustado. Para corrigir, é preciso modelar a fibra (peso e arrasto) ou repetir a
+subida sem fibra.
 
 ---
 
@@ -165,7 +207,11 @@ preciso modelar o arrasto da fibra ou repetir a subida sem fibra.
 - **Pontos:** cada ponto é a média de 5 s com o drone acima de 30 m. O ângulo é a
   direção de onde vem o vento, o raio é a inclinação, e a cor indica o horário.
 - **Setas:** médias de cada metade do período pairando.
-- **Linhas pretas:** a estação INMET A711 (São Carlos), vento a 10 m.
+- **Linhas pretas:** a estação INMET A711 (São Carlos), vento a 10 m [14].
+
+A direção vem do azimute da inclinação. O drone se inclina **para dentro** do vento,
+então a direção da inclinação (o yaw somado ao ângulo entre pitch e roll) aponta de
+onde o vento vem [6, 9].
 
 | Fonte | Direção | Intensidade |
 | --- | --- | --- |
@@ -204,7 +250,10 @@ drone estava a ~100 m. A comparação vale como validação qualitativa.
 
 **Cuidado:** este é o gráfico mais limitado pela falta dos dados brutos. A extração
 pela imagem e a suavização do próprio heatmap apagam as variações rápidas. **Não dá
-para concluir nada sobre rajadas** até termos o CSV do DTS.
+para concluir nada sobre rajadas** até termos o CSV do DTS. A própria fibra também
+tem tempo de resposta finito, que amortece flutuações rápidas [2]. Além disso, o
+modelo quase-estático do gráfico 5 responde mal a rajadas; para isso são melhores os
+modelos dinâmicos [7, 8].
 
 ---
 
@@ -227,10 +276,74 @@ para concluir nada sobre rajadas** até termos o CSV do DTS.
       imagem.
 - [ ] Separar o efeito do **arrasto da fibra** do efeito do vento na inclinação, com
       um voo sem fibra ou um modelo de arrasto.
+- [ ] **Calibrar a inclinação contra um anemômetro**, pairando ao lado de uma torre ou
+      de um sônico, como em [6, 9]. Isso converteria o vento relativo em m/s.
 - [ ] Verificar a hipótese de **fibra vertical**, por exemplo com uma foto ou com
       marcadores térmicos ao longo da fibra.
 - [ ] Repetir o ensaio em outros horários (manhã, tarde) e em condições de vento
       diferentes.
+
+---
+
+## Referências
+
+**DTS em fibra óptica na atmosfera**
+
+1. Higgins, C. W., Wing, M. G., Kelley, J., Sayde, C., Burnett, J., & Holmes, H. A.
+   (2018). A high resolution measurement of the morning ABL transition using
+   distributed temperature sensing and an unmanned aircraft system. *Environmental
+   Fluid Mechanics*, 18(3), 683–693. https://doi.org/10.1007/s10652-017-9569-1
+2. Thomas, C. K., Kennedy, A. M., Selker, J. S., Moretti, A., Schroth, M. H.,
+   Smoot, A. R., Tufillaro, N. B., & Zeeman, M. J. (2012). High-resolution fibre-optic
+   temperature sensing: a new tool to study the two-dimensional structure of
+   atmospheric surface-layer flow. *Boundary-Layer Meteorology*, 142, 177–192.
+   https://doi.org/10.1007/s10546-011-9672-7
+3. Keller, C. A., Huwald, H., Vollmer, M. K., Wenger, A., Hill, M., Parlange, M. B.,
+   & Reimann, S. (2011). Fiber optic distributed temperature sensing for the
+   determination of the nocturnal atmospheric boundary layer height. *Atmospheric
+   Measurement Techniques*, 4, 143–149. https://doi.org/10.5194/amt-4-143-2011
+4. de Jong, S. A. P., Slingerland, J. D., & van de Giesen, N. C. (2015). Fiber optic
+   distributed temperature sensing for the determination of air temperature.
+   *Atmospheric Measurement Techniques*, 8, 335–339.
+   https://doi.org/10.5194/amt-8-335-2015
+
+**Vento a partir da atitude de multirrotores**
+
+5. Neumann, P. P., & Bartholmai, M. (2015). Real-time wind estimation on a micro
+   unmanned aerial vehicle using its inertial measurement unit. *Sensors and
+   Actuators A: Physical*, 235, 300–310. https://doi.org/10.1016/j.sna.2015.09.036
+6. Palomaki, R. T., Rose, N. T., van den Bossche, M., Sherman, T. J., &
+   De Wekker, S. F. J. (2017). Wind estimation in the lower atmosphere using
+   multirotor aircraft. *Journal of Atmospheric and Oceanic Technology*, 34(5),
+   1183–1191. https://doi.org/10.1175/JTECH-D-16-0177.1
+7. González-Rocha, J., Woolsey, C. A., Sultan, C., & De Wekker, S. F. J. (2019).
+   Sensing wind from quadrotor motion. *Journal of Guidance, Control, and Dynamics*,
+   42(4), 836–852. https://doi.org/10.2514/1.G003542
+8. González-Rocha, J., De Wekker, S. F. J., Ross, S. D., & Woolsey, C. A. (2020).
+   Wind profiling in the lower atmosphere from wind-induced perturbations to
+   multirotor UAS. *Sensors*, 20(5), 1341. https://doi.org/10.3390/s20051341
+9. Wetz, T., Wildmann, N., & Beyrich, F. (2021). Distributed wind measurements with
+   multiple quadrotor unmanned aerial vehicles in the atmospheric boundary layer.
+   *Atmospheric Measurement Techniques*, 14, 3795–3814.
+   https://doi.org/10.5194/amt-14-3795-2021
+10. Abichandani, P., Lobo, D., Ford, G., Bucci, D., & Kam, M. (2020). Wind
+    measurement and simulation techniques in multi-rotor small unmanned aerial
+    vehicles. *IEEE Access*, 8, 54910–54927.
+    https://doi.org/10.1109/ACCESS.2020.2977693
+
+**Camada limite e perfil de vento**
+
+11. Stull, R. B. (1988). *An Introduction to Boundary Layer Meteorology*. Kluwer
+    Academic Publishers. https://doi.org/10.1007/978-94-009-3027-8
+12. Peterson, E. W., & Hennessey, J. P. (1978). On the use of power laws for
+    estimates of wind power potential. *Journal of Applied Meteorology*, 17(3),
+    390–394. https://doi.org/10.1175/1520-0450(1978)017<0390:OTUOPL>2.0.CO;2
+
+**Dados e ferramentas**
+
+13. Vauvillier, L. *dji-log-parser* (v0.5.7). https://github.com/lvauvillier/dji-log-parser
+14. INMET, Instituto Nacional de Meteorologia. Estação automática A711, São Carlos-SP,
+    dados horários de 19/11/2026. https://tempo.inmet.gov.br
 
 ---
 
