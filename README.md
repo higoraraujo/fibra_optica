@@ -3,6 +3,8 @@
 Medição do perfil vertical de temperatura com fibra óptica (DTS) içada por drone
 DJI Matrice 350 RTK. Ensaio de 19/11/2026, 11:35–11:54 (UTC−3).
 
+**Resumo dos resultados, gráfico a gráfico: [APRESENTACAO.md](APRESENTACAO.md)**
+
 ## Estrutura
 
 | Pasta | Conteúdo |
