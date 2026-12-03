@@ -257,31 +257,119 @@ modelos dinâmicos [7, 8].
 
 ---
 
-## Conclusões
+## Resultados preliminares: o que já dá para afirmar
 
-1. **O método funciona.** A fibra içada pelo drone mede um perfil vertical de
-   temperatura coerente até ~100 m. O alinhamento entre o drone e o DTS foi confirmado
-   no heatmap.
-2. **A atmosfera estava instável** (gradiente de −1,8 a −3,5 °C/100 m), como se
-   espera perto do meio-dia.
-3. **A inclinação do drone funciona como anemômetro qualitativo.** A direção (W)
-   concorda com o INMET, e a intensidade acompanha as mudanças de temperatura da
-   fibra.
-4. **O vento parece controlar a temperatura da fibra no ar** (r = −0,78). Isso ainda
-   precisa ser confirmado com os dados brutos e com mais voos.
+Já temos resultados preliminares, mas eles valem coisas diferentes. Alguns são
+achados sobre o **método**; outros ainda são só **indícios**. Em uma frase: *demonstramos a
+viabilidade do método e obtivemos indícios consistentes com a física esperada.*
+
+**Razoavelmente sólidos**
+
+1. **O método funciona.** A fibra içada pelo drone mediu um perfil vertical de
+   temperatura até ~100 m. Isso reproduz, num contexto novo, a montagem de Higgins
+   et al. (2018) [1].
+2. **Os relógios do drone e do DTS batem.** O ponto em que a fibra sai do chão,
+   calculado pela altura do drone, coincide com a mudança de cor no heatmap
+   (gráfico 2). Isso também indica que a fibra ficou quase vertical.
+3. **O ar estava instável**: a temperatura cai com a altura mais rápido que a
+   adiabática seca. O sinal desse resultado é robusto, mesmo com o erro da extração
+   pela imagem.
+4. **A direção do vento** dada pela inclinação do drone (oeste) concorda com o INMET
+   (gráfico 6).
+
+**Indícios, que precisam de mais dados**
+
+- **Os valores do gradiente** (−1,8 e −3,5 °C/100 m). A tendência é provável, mas o
+  número exato depende do CSV bruto do DTS e de corrigir o aquecimento da fibra pelo
+  sol [4].
+- **A correlação vento × temperatura (r = −0,78).** As duas séries mudam devagar,
+  então 10 min de voo equivalem a poucas amostras independentes, talvez 3 a 5. Isso
+  basta para levantar a hipótese, não para comprová-la.
+- **O α ≈ 0,41 do perfil de vento.** Esse valor está distorcido pela fibra (veja
+  abaixo).
+
+**Sem conclusão possível**
+
+- Rajadas × flutuação de temperatura (gráfico 7).
+
+---
+
+## Questões em aberto
+
+### 1. Separar o efeito da fibra do efeito do vento
+
+A inclinação do drone só indica o vento se soubermos quanto dela vem da fibra. A
+fibra age sobre o drone de três formas:
+
+| Efeito | O que faz com a inclinação | Evidência neste ensaio |
+| --- | --- | --- |
+| **Arrasto** | O vento empurra a fibra, e ela puxa o drone na direção do vento: **aumenta** a inclinação. | Provável causa do α alto (gráfico 5). |
+| **Peso** | Aumenta a carga do drone: **reduz** a inclinação para o mesmo vento. | A corrente da bateria sobe de 9,2 para 14,4 A na subida. |
+| **Ancoragem no chão** | Se a fibra ficar esticada até o carretel, ela puxa o drone **na direção do carretel**. | Não medido. Pode distorcer até a direção do vento. |
+
+Formas de separar:
+
+- **Voo de referência sem fibra.** Mesma subida em degraus, logo antes ou depois do
+  voo com fibra. A diferença de inclinação em cada altura isola o efeito da fibra. É
+  o teste mais barato e o mais informativo.
+- **Célula de carga no ponto de fixação** no drone. Mede diretamente a força e o
+  ângulo com que a fibra puxa.
+- **Modelo de cabo.** A fibra tem diâmetro e massa por metro conhecidos, então dá
+  para calcular o arrasto e o peso dela e descontar do equilíbrio de forças do
+  gráfico 5.
+- **Calibração contra anemômetro.** Pairar ao lado de uma torre ou de um sônico, como
+  em [6, 9], para converter inclinação em m/s.
+- **Registrar a posição do carretel** em relação ao drone em todos os voos.
+
+### 2. Medir o vento em outras alturas com o drone parado a 100 m
+
+Hoje a inclinação do drone dá o vento **só no topo**. O perfil de vento do gráfico 5
+veio da subida, quando cada degrau carregava uma quantidade diferente de fibra, e é
+isso que distorce o α. Há três caminhos para medir o vento ao longo da fibra:
+
+| Caminho | Como funciona | Prós | Contras |
+| --- | --- | --- | --- |
+| **Fibra aquecida (AHFO)** [15, 16] | Um cabo com dois trechos, um aquecido por corrente elétrica e outro não. Quanto mais vento, mais calor o trecho aquecido perde, então a diferença de temperatura entre os dois dá a velocidade do vento **em cada ponto**. | Técnica publicada e validada em túnel de vento: resolução de 0,3 m e 1 s [16]. Dá o perfil completo de vento, sincronizado com o de temperatura, com o mesmo DTS. | Peso extra (cabo com capa metálica e fonte de energia), que o M350 precisa aguentar. |
+| **Duas fibras de cores diferentes** (preta e branca) | O sol aquece mais a preta, e essa diferença diminui com o vento. | Passivo e leve. Também corrige o erro de radiação [4]. | Inverter a relação para estimar vento é **proposta nossa**, ainda sem calibração. Depende de haver sol. |
+| **Inclinômetros presos à fibra** | Pequenas IMUs em algumas alturas medem o ângulo local do cabo. A forma como o ângulo muda de uma altura para outra depende do arrasto naquele trecho, que é proporcional a v². | Mecanicamente simples. | Cada sensor acrescenta peso e arrasto. Resolução vertical limitada ao número de sensores. |
+
+**Um caminho que não funciona:** medir a curvatura da fibra pelo comprimento (quanto
+de fibra sobra no ar além da altura do drone). Com 5° de inclinação, o comprimento
+extra é de só ~0,4 m (106,7 m × (1/cos 5° − 1)), abaixo da resolução do DTS.
+
+### 3. Outros pontos
+
+- **O CSV bruto do DTS** continua sendo o primeiro passo. Ele destrava os gráficos 3,
+  4 e 7.
+- **Repetir o ensaio** em outros horários (manhã, tarde) e com outros ventos, para
+  ter amostras independentes da correlação vento × temperatura.
+- **Corrigir o aquecimento da fibra pelo sol** [4]. As fibras de cores diferentes
+  descritas acima ajudam nisso.
 
 ## Próximos passos
 
+**Prioridade alta**
+
 - [ ] Obter o **CSV bruto do DTS** e refazer os gráficos 3, 4 e 7 sem a extração pela
       imagem.
-- [ ] Separar o efeito do **arrasto da fibra** do efeito do vento na inclinação, com
-      um voo sem fibra ou um modelo de arrasto.
+- [ ] Fazer um **voo de referência sem fibra**, com os mesmos degraus de subida.
 - [ ] **Calibrar a inclinação contra um anemômetro**, pairando ao lado de uma torre ou
-      de um sônico, como em [6, 9]. Isso converteria o vento relativo em m/s.
-- [ ] Verificar a hipótese de **fibra vertical**, por exemplo com uma foto ou com
-      marcadores térmicos ao longo da fibra.
-- [ ] Repetir o ensaio em outros horários (manhã, tarde) e em condições de vento
-      diferentes.
+      de um sônico [6, 9].
+
+**Prioridade média**
+
+- [ ] Registrar a **posição do carretel** e medir a **tração da fibra** com uma célula
+      de carga.
+- [ ] Montar o **modelo de cabo** (arrasto e peso da fibra) e corrigir o perfil de
+      vento.
+- [ ] Repetir o ensaio em outros horários e condições de vento.
+
+**Exploratório**
+
+- [ ] Testar **fibra aquecida (AHFO)** [15, 16] para medir o vento ao longo da fibra.
+- [ ] Testar **duas fibras de cores diferentes** para corrigir a radiação e estimar o
+      vento.
+- [ ] Avaliar **inclinômetros presos à fibra** em algumas alturas.
 
 ---
 
@@ -344,6 +432,15 @@ modelos dinâmicos [7, 8].
 13. Vauvillier, L. *dji-log-parser* (v0.5.7). https://github.com/lvauvillier/dji-log-parser
 14. INMET, Instituto Nacional de Meteorologia. Estação automática A711, São Carlos-SP,
     dados horários de 19/11/2026. https://tempo.inmet.gov.br
+
+**Vento medido pela própria fibra**
+
+15. Sayde, C., Thomas, C. K., Wagner, J., & Selker, J. (2015). High-resolution wind
+    speed measurements using actively heated fiber optics. *Geophysical Research
+    Letters*, 42, 10064–10073. https://doi.org/10.1002/2015GL066729
+16. van Ramshorst, J. G. V., et al. (2020). Revisiting wind speed measurements using actively
+    heated fiber optics: a wind tunnel study. *Atmospheric Measurement Techniques*,
+    13, 5423–5439. https://doi.org/10.5194/amt-13-5423-2020
 
 ---
 
